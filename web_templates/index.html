@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bulk Mail Sender</title>
+  <style>
+    :root {
+      --card: #ffffff;
+      --text: #162035;
+      --muted: #5a6a85;
+      --accent: #0a7a5b;
+      --accent-strong: #085943;
+      --danger: #b42318;
+      --border: #d8e1ef;
+      --track: #eaf0fb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #d7f4e6 0, #f2f6fb 45%);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, sans-serif;
+    }
+    .wrap {
+      max-width: 860px;
+      margin: 28px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(17, 35, 64, 0.08);
+    }
+    h1 { margin-top: 0; font-size: 1.5rem; }
+    p.helper { color: var(--muted); margin-top: 0; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+    label { font-weight: 600; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="file"] {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    .actions { margin-top: 8px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+    .error {
+      margin-top: 14px;
+      border: 1px solid #f5c2c7;
+      background: #fff1f3;
+      color: var(--danger);
+      border-radius: 10px;
+      padding: 10px 12px;
+      white-space: pre-wrap;
+    }
+    .status-panel {
+      margin-top: 16px;
+      border: 1px solid #b7e4d4;
+      background: #effcf6;
+      border-radius: 10px;
+      padding: 12px;
+      display: none;
+    }
+    .status-line {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .flag {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      background: #e6eef9;
+      color: #31518e;
+    }
+    .flag.running { background: #e8f7ef; color: #11663f; }
+    .flag.done { background: #daf4e8; color: #0c5a39; }
+    .flag.error { background: #ffe8eb; color: #9c1c2c; }
+    .bar-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+      border: 1px solid #d6deef;
+    }
+    .bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+      transition: width 0.25s ease;
+    }
+    .meta {
+      color: var(--muted);
+      margin-top: 8px;
+      font-size: 0.92rem;
+      white-space: pre-wrap;
+    }
+    @media (max-width: 760px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Bulk Mail Sender (Flask)</h1>
+      <p class="helper">Upload <strong>.docx</strong> template and <strong>.xlsx</strong> recipients file. Placeholders must match sheet headers (example: <code>{name}</code>).</p>
+
+      <form id="sendForm" enctype="multipart/form-data">
+        <div class="grid">
+          <div class="field">
+            <label for="sender">Sender Gmail</label>
+            <input id="sender" name="sender" type="email" value="{{ defaults.sender }}" required>
+          </div>
+          <div class="field">
+            <label for="app_password">App Password</label>
+            <input id="app_password" name="app_password" type="password" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="subject">Subject</label>
+          <input id="subject" name="subject" type="text" value="{{ defaults.subject }}" required>
+        </div>
+
+        <div class="grid">
+          <div class="field">
+            <label for="doc_file">Template File (.docx)</label>
+            <input id="doc_file" name="doc_file" type="file" accept=".docx,.html,.htm,.txt,.md" required>
+          </div>
+          <div class="field">
+            <label for="recipients_file">Recipients File (.xlsx)</label>
+            <input id="recipients_file" name="recipients_file" type="file" accept=".xlsx,.csv" required>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="sendBtn" type="submit">Send Emails</button>
+        </div>
+      </form>
+
+      <div style="margin-top: 28px; padding: 16px; background: #f9fbff; border: 1px solid #e1e8f0; border-radius: 10px;">
+        <h3 style="margin-top: 0; font-size: 1rem; color: #162035;">How to Use</h3>
+        <ol style="margin: 10px 0; padding-left: 20px; color: #5a6a85; line-height: 1.7;">
+          <li><strong>Prepare your template:</strong> Create a Word document (.docx) with your email body. Use placeholders like <code>{name}</code>, <code>{email}</code>, <code>{roll_no}</code> etc. that match your Excel column headers exactly.</li>
+          <li><strong>Prepare recipients:</strong> Create an Excel file (.xlsx) with at least an <code>email</code> column. Additional columns (name, roll_no, etc.) will be used to fill template placeholders.</li>
+          <li><strong>Enter Gmail details:</strong> 
+            <ul style="margin: 6px 0;">
+              <li><code>Sender Gmail</code>: Your Gmail address (e.g., yourgmail@gmail.com)</li>
+              <li><code>App Password</code>: A 16-character app-specific password (not your regular Gmail password). <a href="https://myaccount.google.com/apppasswords" target="_blank" style="color: #0a7a5b;">Generate one here</a>.</li>
+            </ul>
+          </li>
+          <li><strong>Set subject:</strong> Enter the email subject line.</li>
+          <li><strong>Upload files:</strong> Select your .docx template and .xlsx recipients file.</li>
+          <li><strong>Click "Send Emails":</strong> The progress bar will show live status as emails are sent. Watch the percentage indicator to track progress.</li>
+        </ol>
+      </div>
+
+      <div id="errorBox" class="error" style="display:none;"></div>
+
+      <div id="statusPanel" class="status-panel">
+        <div class="status-line">
+          <span id="statusFlag" class="flag">queued</span>
+          <strong id="statusTitle">Preparing send job...</strong>
+        </div>
+        <div class="bar-track">
+          <div id="progressFill" class="bar-fill"></div>
+        </div>
+        <div id="statusMeta" class="meta">0%</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("sendForm");
+    const sendBtn = document.getElementById("sendBtn");
+    const errorBox = document.getElementById("errorBox");
+    const statusPanel = document.getElementById("statusPanel");
+    const statusFlag = document.getElementById("statusFlag");
+    const statusTitle = document.getElementById("statusTitle");
+    const progressFill = document.getElementById("progressFill");
+    const statusMeta = document.getElementById("statusMeta");
+
+    let pollHandle = null;
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.style.display = "block";
+    }
+
+    function clearError() {
+      errorBox.textContent = "";
+      errorBox.style.display = "none";
+    }
+
+    function updateStatus(job) {
+      const status = job.status || "queued";
+      const percent = Number(job.percent || 0);
+      const sent = Number(job.sent || 0);
+      const total = Number(job.total || 0);
+      const currentEmail = job.current_email || "";
+      const mode = job.mode || "Unknown";
+
+      statusFlag.textContent = status;
+      statusFlag.className = "flag " + status;
+      progressFill.style.width = Math.max(0, Math.min(100, percent)) + "%";
+
+      if (status === "done") {
+        statusTitle.textContent = "Completed";
+      } else if (status === "error") {
+        statusTitle.textContent = "Failed";
+      } else {
+        statusTitle.textContent = "Sending emails...";
+      }
+
+      statusMeta.textContent =
+        "Mode: " + mode + "\n" +
+        "Progress: " + percent + "% (" + sent + "/" + total + ")" +
+        (currentEmail ? "\nCurrent: " + currentEmail : "") +
+        (job.message ? "\nMessage: " + job.message : "");
+    }
+
+    async function pollStatus(jobId) {
+      if (pollHandle) {
+        clearInterval(pollHandle);
+      }
+
+      pollHandle = setInterval(async () => {
+        try {
+          const res = await fetch("/status/" + encodeURIComponent(jobId));
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || "Failed to fetch status.");
+          }
+
+          updateStatus(data.job);
+          const status = data.job.status;
+          if (status === "done" || status === "error") {
+            clearInterval(pollHandle);
+            pollHandle = null;
+            sendBtn.disabled = false;
+          }
+        } catch (err) {
+          clearInterval(pollHandle);
+          pollHandle = null;
+          sendBtn.disabled = false;
+          showError(err.message || "Status polling failed.");
+        }
+      }, 700);
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearError();
+      sendBtn.disabled = true;
+      statusPanel.style.display = "block";
+      statusFlag.textContent = "queued";
+      statusFlag.className = "flag";
+      statusTitle.textContent = "Preparing send job...";
+      progressFill.style.width = "0%";
+      statusMeta.textContent = "0%";
+
+      try {
+        const formData = new FormData(form);
+        const res = await fetch("/send", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Send request failed.");
+        }
+
+        await pollStatus(data.job_id);
+      } catch (err) {
+        sendBtn.disabled = false;
+        showError(err.message || "Unexpected error.");
+      }
+    });
+  </script>
+</body>
+</html>
